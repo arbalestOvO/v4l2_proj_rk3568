@@ -1,6 +1,6 @@
 #ifndef _RKNN_MODEL_ZOO_COMMON_H_
 #define _RKNN_MODEL_ZOO_COMMON_H_
-
+#include "rknn_api.h"
 /**
  * @brief Image pixel format
  * 
@@ -50,5 +50,17 @@ typedef struct {
     int h;
     float angle;
 } image_obb_box_t;
+
+
+typedef struct {
+    rknn_context rknn_ctx;
+    rknn_input_output_num io_num;
+    rknn_tensor_attr* input_attrs;
+    rknn_tensor_attr* output_attrs;
+    int model_channel;
+    int model_width;
+    int model_height;
+    bool is_quant;
+} rknn_app_context_t;
 
 #endif //_RKNN_MODEL_ZOO_COMMON_H_

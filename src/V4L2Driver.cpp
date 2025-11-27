@@ -55,6 +55,21 @@ bool V4L2Driver::initDevice() {
     m_width = fmt.fmt.pix_mp.width;
     m_height = fmt.fmt.pix_mp.height;
 
+    v4l2_streamparm parm;
+    parm.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
+    parm.parm.capture.timeperframe.numerator = 1;
+    parm.parm.capture.timeperframe.denominator = 30; // 设置 30fps
+    if (x_ioctl(VIDIOC_S_PARM, &parm) == -1) {
+        qWarning() << "Cannot VIDIOC_S_PARM:" << strerror(errno);
+    }
+
+    v4l2_streamparm streamparm {};
+    streamparm.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
+    if (x_ioctl(VIDIOC_G_PARM, &streamparm) == -1) {
+        qWarning() << "Cannot VIDIOC_G_PARM:" << strerror(errno);
+    }
+    v4l2_fract *tpf = &streamparm.parm.capture.timeperframe;
+    qDebug() << "denominator: " << tpf->denominator << "numerator: " << tpf->numerator;
     return initMmap();
 }
 
@@ -82,26 +97,51 @@ bool V4L2Driver::stopCapturing()const {
 }
 
 bool V4L2Driver::getFrame(void** ptr, size_t* size, uint32_t* index)const {
-    v4l2_buffer buf{};
-    v4l2_plane planes[1] {};
-    buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
-    buf.memory = V4L2_MEMORY_MMAP;
-    buf.m.planes = planes;
-    buf.length = 1;
-    // VIDIOC_DQBUF: 尝试从队列中取出一个已填满数据的缓冲区
-    if (x_ioctl(VIDIOC_DQBUF, &buf) == -1) {
-        // 如果是 EAGAIN 错误，说明暂时没数据 (非阻塞模式正常现象)
-        if (errno == EAGAIN) return false;
-        return false; // 其他错误
+    // 1. 使用 select 等待数据可读
+    // 这能有效避免 DQBUF 阻塞过久，或者在无数据时占用 CPU
+    fd_set fds;
+    FD_ZERO(&fds);
+    FD_SET(m_fd, &fds);
+
+    struct timeval tv;
+    tv.tv_sec = 2;  // 超时时间 2秒
+    tv.tv_usec = 0;
+
+    int r = select(m_fd + 1, &fds, nullptr, nullptr, &tv);
+    if (r == -1) {
+        if (errno == EINTR) return false; // 被信号中断
+        qWarning() << "select error:" << strerror(errno);
+        return false;
+    }
+    if (r == 0) {
+        qWarning() << "select timeout (camera stuck?)";
+        return false;
     }
 
-    // 安全检查：防止驱动返回非法的索引越界
+    // 2. 数据已就绪，安全执行 DQBUF
+    struct v4l2_plane planes[1] {};
+
+    v4l2_buffer buf{};
+    memset(&buf, 0, sizeof(buf));
+
+    buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
+    buf.memory = V4L2_MEMORY_MMAP;
+
+    buf.m.planes = planes;
+    buf.length = 1;
+
+    if (x_ioctl(VIDIOC_DQBUF, &buf) == -1) {
+        if (errno == EAGAIN) return false;
+        qWarning() << "VIDIOC_DQBUF failed:" << strerror(errno);
+        return false;
+    }
+
     if (buf.index >= m_buffers.size()) return false;
 
-    // 将内核映射的地址赋值给输出指针 (零拷贝关键)
     *ptr = m_buffers[buf.index].start;
-    *size = buf.bytesused; // 实际使用的字节数
-    *index = static_cast<int>(buf.index);
+    *size = planes[0].bytesused;
+    *index = buf.index;
+
     return true;
 }
 

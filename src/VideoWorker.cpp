@@ -3,7 +3,11 @@
 //
 
 #include "../include/VideoWorker.h"
-
+#include "im2d_version.h"
+#include "im2d_buffer.h"
+#include "im2d_single.h"
+#include "im2d_type.h"
+#include "profile_utils.h"
 #include "processors/FaceProcessor.h"
 #include "processors/OCRProcessor.h"
 
@@ -83,21 +87,38 @@ void VideoWorker::processLoop()
     size_t size = 0;
     uint32_t index = 0;
 
-    cv::Mat bgrFrame; // 只需要这一个
+    cv::Mat rgbFrame; // 只需要这一个
     m_fpsTimer.start();
     m_frameCount = 0;
+    QElapsedTimer frameIntervalTimer;
     while (m_running) {
         if (m_driver->getFrame(&ptr, &size, &index)) {
-            cv::Mat nv12Frame(m_driver->getHeight() * 3 / 2, m_driver->getWidth(), CV_8UC1, ptr);
+            int w = m_driver->getWidth();
+            int h = m_driver->getHeight();
+            // 确保 rgbFrame 大小匹配
+            if (rgbFrame.cols != w || rgbFrame.rows != h) {
+                rgbFrame.create(h, w, CV_8UC3);
+            }
 
-            // 1. 只做一次转换：NV12 -> BGR
-            cv::cvtColor(nv12Frame, bgrFrame, cv::COLOR_YUV2BGR_NV12);
-
+            // ================== RGA 硬件转换 (核心优化) ==================
+            // NV12 (V4L2) -> RGB888 (Qt/OpenCV)
+            // 这一步替代了之前两次 cv::cvtColor，极快且不占 CPU
+            rga_buffer_t src, dst;
+            int ret;
+            src = wrapbuffer_virtualaddr(ptr, w, h, RK_FORMAT_YCbCr_420_SP);
+            dst = wrapbuffer_virtualaddr(rgbFrame.data, w, h, RK_FORMAT_RGB_888);
+            ret = imcopy(src, dst);
+            if (ret != IM_STATUS_SUCCESS) {
+                qWarning() << "RGA conversion failed:" << ret;
+                // 回退到 OpenCV 软解 (仅做兜底)
+                cv::Mat nv12(h * 3 / 2, w, CV_8UC1, ptr);
+                cv::cvtColor(nv12, rgbFrame, cv::COLOR_YUV2RGB_NV12);
+            }
             // 前置处理
             {
                 QMutexLocker locker(&m_processorMutex);
                 if (m_processor) {
-                    m_processor->process(bgrFrame);
+                    m_processor->process(rgbFrame);
                 }
             }
             m_frameCount++;
@@ -113,27 +134,26 @@ void VideoWorker::processLoop()
             std::string fpsText = "FPS: " + std::to_string(static_cast<int>(m_currentFps));
 
             // 为了文字清晰，先画一个黑色的描边(可选)
-            cv::putText(bgrFrame, fpsText, cv::Point(20, 40),
+            cv::putText(rgbFrame, fpsText, cv::Point(20, 40),
                         cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(0, 0, 0), 4);
             // 再画绿色的文字
-            cv::putText(bgrFrame, fpsText, cv::Point(20, 40),
+            cv::putText(rgbFrame, fpsText, cv::Point(20, 40),
                         cv::FONT_HERSHEY_SIMPLEX, 1.0, cv::Scalar(0, 255, 0), 2);
             // 2. 处理报警
-            handleAlarm(bgrFrame);
+            handleAlarm(rgbFrame);
 
             // 3. 直接用 BGR 构造 QImage
             // 技巧：告诉 Qt 这是 RGB888，但实际上喂给它 BGR 数据。
             // 结果：显示的颜色红蓝反转。
             // 修正：如果你的 Qt 支持 QImage::Format_BGR888，直接用这个格式，颜色就对了！
             // 如果不支持，先凑合看反色，或者在 Shader 里交换 RB，比 CPU 转换快得多。
-            QImage img(static_cast<const uchar*>(bgrFrame.data),
-                    bgrFrame.cols,
-                    bgrFrame.rows,
-                    bgrFrame.step,
-                    QImage::Format_BGR888); // <-- 重点：查看你的 Qt 是否支持此格式
+            QImage img(static_cast<const uchar*>(rgbFrame.data),
+                    rgbFrame.cols,
+                    rgbFrame.rows,
+                    rgbFrame.step,
+                    QImage::Format_RGB888); // <-- 重点：查看你的 Qt 是否支持此格式
 
             emit frameReady(img.copy());
-
             if (!m_driver->queueFrame(static_cast<int>(index))) {
                 qCritical() << "Failed to queue frame";
                 stopWork();

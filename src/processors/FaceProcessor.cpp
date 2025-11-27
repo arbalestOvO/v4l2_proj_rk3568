@@ -62,7 +62,7 @@ void FaceProcessor::process(cv::Mat& frame) {
             (void*)frame.data,
             img_w,
             img_h,
-            RK_FORMAT_BGR_888 // 源格式是 BGR
+            RK_FORMAT_RGB_888 // 源格式是 BGR
         );
 
         // 定义 RGA 目标 (RKNN RGB 数据)

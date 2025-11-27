@@ -103,6 +103,12 @@ add_executable(${PROJECT_NAME}
         src/model_zoo/image_utils.cc
         src/model_zoo/postprocess.cc
         src/model_zoo/yolov10.cc
+        include/profile_utils.h
+        src/model_zoo/clipper.cc
+        src/model_zoo/postprocess_det.cc
+        src/model_zoo/postprocess_rec.cc
+        src/model_zoo/ppocr_det.cc
+        src/model_zoo/ppocr_rec.cc
 )
 
 include_directories(include include/model_zoo)
