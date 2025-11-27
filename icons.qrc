@@ -1,0 +1,9 @@
+<RCC>
+    <qresource prefix="/svg">
+        <file>clock.svg</file>
+        <file>Processor.svg</file>
+        <file>switch_off.svg</file>
+        <file>switch_on.svg</file>
+        <file>wifi.svg</file>
+    </qresource>
+</RCC>

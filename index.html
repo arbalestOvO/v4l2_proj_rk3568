@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>RK3568 Camera Controller</title>
+    <style>
+        body {
+            font-family: -apple-system, sans-serif;
+            background: #1a1a1a;
+            color: #e0e0e0;
+            text-align: center;
+            margin: 0;
+            padding: 10px;
+        }
+
+        /* 视频区域 */
+        .video-container {
+            width: 100%;
+            max-width: 640px;
+            margin: 0 auto;
+            border-radius: 8px;
+            overflow: hidden;
+            background: #000;
+            border: 1px solid #333;
+        }
+        img { width: 100%; display: block; min-height: 200px; }
+
+        /* 按钮网格布局 */
+        .grid-controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr; /* 两列 */
+            gap: 15px;
+            max-width: 500px;
+            margin: 20px auto;
+            padding: 0 10px;
+        }
+
+        button {
+            padding: 15px;
+            font-size: 16px;
+            border-radius: 12px;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            color: white;
+            transition: opacity 0.2s;
+        }
+        button:active { opacity: 0.7; }
+
+        .btn-auth { background: #3498db; grid-column: span 2; }
+
+        /* 功能按钮颜色 */
+        .btn-normal { background: #34495e; }
+        .btn-face   { background: #e67e22; }
+        .btn-ocr    { background: #9b59b6; }
+        .btn-save   { background: #f1c40f; color: black; } /* 预留截图功能 */
+
+        /* 开关总控 */
+        .btn-start { background: #2ecc71; grid-column: span 1; }
+        .btn-stop  { background: #e74c3c; grid-column: span 1; }
+
+        #authSection { margin-top: 40px; }
+        #controlSection { display: none; }
+        input { padding: 10px; font-size: 20px; text-align: center; width: 180px; border-radius: 8px; border: none; margin: 10px 0;}
+    </style>
+</head>
+<body>
+<h3>RK3568 Smart Cam</h3>
+
+<!-- 认证 -->
+<div id="authSection">
+    <button class="btn-auth" onclick="requestPin()">Request PIN</button>
+    <br>
+    <input type="tel" id="pinInput" placeholder="Enter PIN" maxlength="6">
+    <br>
+    <button class="btn-auth" style="background:#27ae60" onclick="verifyPin()">Login</button>
+</div>
+
+<!-- 控制台 -->
+<div id="controlSection">
+    <div class="video-container">
+        <img src="" id="camStream">
+    </div>
+
+    <div class="grid-controls">
+        <!-- 模式选择 -->
+        <button class="btn-normal" onclick="sendCmd('mode_normal')">Normal Mode</button>
+        <button class="btn-face"   onclick="sendCmd('mode_face')">Face Detect</button>
+        <button class="btn-ocr"    onclick="sendCmd('mode_ocr')">OCR View</button>
+        <button class="btn-save"   onclick="alert('Feature TODO')">Snapshot</button>
+
+        <!-- 分割线或间距 -->
+        <div style="grid-column: span 2; height: 10px;"></div>
+
+        <!-- 核心开关 -->
+        <button class="btn-start" onclick="sendCmd('start')">Power ON</button>
+        <button class="btn-stop"  onclick="sendCmd('stop')">Power OFF</button>
+    </div>
+</div>
+
+<p id="log" style="color:#666; font-size:12px;">Waiting...</p>
+
+<script>
+    let currentToken = "";
+    function log(msg) { document.getElementById('log').innerText = msg; }
+
+    function requestPin() {
+        fetch('/request_pin').then(r=>r.json()).then(d=>log(d.msg));
+    }
+
+    function verifyPin() {
+        const pin = document.getElementById('pinInput').value;
+        fetch('/cmd?action=check_auth&token=' + pin).then(r=>r.json()).then(d=>{
+            if(d.status==='ok') {
+                currentToken = pin;
+                document.getElementById('authSection').style.display='none';
+                document.getElementById('controlSection').style.display='block';
+                document.getElementById('camStream').src="/stream?"+Date.now();
+            } else log("Wrong PIN");
+        });
+    }
+
+    function sendCmd(action) {
+        fetch('/cmd?action=' + action + '&token=' + currentToken)
+            .then(r=>r.json())
+            .then(d=> {
+                log(action + ": " + d.status);
+                if(action==='start') setTimeout(()=>document.getElementById('camStream').src="/stream?"+Date.now(), 500);
+            });
+    }
+</script>
+</body>
+</html>

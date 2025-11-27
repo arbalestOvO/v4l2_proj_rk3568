@@ -1,0 +1,47 @@
+---
+Language:        Cpp
+# 基于 LLVM 风格，它是 Clang 的原生风格，非常稳健
+BasedOnStyle:  LLVM
+
+# --- 缩进设置 ---
+# 这是一个圣战话题，但 4 空格目前在通用开发中最受欢迎
+IndentWidth:     4
+TabWidth:        4
+UseTab:          Never  # 永远使用空格，保证在不同编辑器下显示一致
+AccessModifierOffset: -4 # public/private 关键字与 class 顶格对齐，减少缩进层级
+
+# --- 行宽设置 ---
+# 80 字符是 80 年代的标准，现代宽屏通常推荐 100 或 120
+ColumnLimit:     120
+
+# --- 对齐设置 ---
+# 在指针和引用中，* 和 & 紧贴变量名还是类型？
+# Left: int* a; (现代 C++ 推荐，强调类型)
+# Right: int *a; (C 风格，Linux Kernel 风格)
+PointerAlignment: Left
+
+# --- 括号与换行 ---
+# Attach: 大括号不换行 (K&R 风格，如 Java/JS/Go)，节省纵向空间
+# Linux/Allman: 大括号单独占一行
+BreakBeforeBraces: Attach
+
+# 允许短函数写在同一行，如 int getX() { return x; }
+AllowShortFunctionsOnASingleLine: Inline
+
+# --- 排序与杂项 ---
+# 自动对 #include 进行排序，保持头部整洁
+SortIncludes:    true
+
+# 连续赋值时对齐等号（可选，有人喜欢有人讨厌，建议设为 false 保持 diff 最小化）
+AlignConsecutiveAssignments: false
+AlignConsecutiveDeclarations: false
+
+# 参数过长时，对齐到括号开头的垂直位置
+AlignAfterOpenBracket: Align
+
+# 命名空间结束时自动添加注释 ( // namespace my_lib )
+FixNamespaceComments: true
+
+# 针对 Switch 语句的缩进
+IndentCaseLabels: true
+...
