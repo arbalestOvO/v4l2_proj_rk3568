@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>RK3568 Camera Controller</title>
+    <title>RK3568 智能相机控制</title>
     <style>
         body {
-            font-family: -apple-system, sans-serif;
+            font-family: "Microsoft YaHei", -apple-system, sans-serif;
             background: #1a1a1a;
             color: #e0e0e0;
             text-align: center;
@@ -23,111 +23,245 @@
             overflow: hidden;
             background: #000;
             border: 1px solid #333;
+            margin-bottom: 20px;
         }
         img { width: 100%; display: block; min-height: 200px; }
 
-        /* 按钮网格布局 */
-        .grid-controls {
-            display: grid;
-            grid-template-columns: 1fr 1fr; /* 两列 */
-            gap: 15px;
-            max-width: 500px;
-            margin: 20px auto;
-            padding: 0 10px;
+        /* 模式按钮布局 */
+        .mode-controls {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            max-width: 600px;
+            margin: 0 auto 20px auto;
         }
 
         button {
-            padding: 15px;
-            font-size: 16px;
-            border-radius: 12px;
+            padding: 12px 15px;
+            font-size: 15px;
+            border-radius: 8px;
             border: none;
             cursor: pointer;
             font-weight: 600;
             color: white;
-            transition: opacity 0.2s;
+            transition: all 0.2s;
+            flex: 1; /* 按钮均分宽度 */
         }
-        button:active { opacity: 0.7; }
+        button:active { transform: scale(0.98); opacity: 0.8; }
 
-        .btn-auth { background: #3498db; grid-column: span 2; }
+        .btn-auth { background: #3498db; width: 100%; margin-top: 10px; flex: none;}
 
-        /* 功能按钮颜色 */
+        /* 模式按钮颜色 */
         .btn-normal { background: #34495e; }
+        .btn-normal.active { background: #2c3e50; border: 2px solid #95a5a6; }
+
         .btn-face   { background: #e67e22; }
+        .btn-face.active { background: #d35400; border: 2px solid #f39c12; }
+
         .btn-ocr    { background: #9b59b6; }
-        .btn-save   { background: #f1c40f; color: black; } /* 预留截图功能 */
+        .btn-ocr.active { background: #8e44ad; border: 2px solid #d2b4de; }
 
-        /* 开关总控 */
-        .btn-start { background: #2ecc71; grid-column: span 1; }
-        .btn-stop  { background: #e74c3c; grid-column: span 1; }
-
-        #authSection { margin-top: 40px; }
+        /* 认证区域 */
+        #authSection { margin-top: 60px; padding: 20px; }
         #controlSection { display: none; }
-        input { padding: 10px; font-size: 20px; text-align: center; width: 180px; border-radius: 8px; border: none; margin: 10px 0;}
+
+        input.pin-input {
+            padding: 12px; font-size: 20px; text-align: center;
+            width: 180px; border-radius: 8px; border: none; margin: 10px 0;
+            background: #333; color: white;
+        }
+
+        /* OCR 参数面板 */
+        #ocrParams {
+            display: none; /* 默认隐藏 */
+            background: #252525;
+            padding: 15px;
+            border-radius: 10px;
+            max-width: 500px;
+            margin: 0 auto;
+            border: 1px solid #444;
+            text-align: left;
+        }
+
+        .param-row {
+            margin-bottom: 15px;
+        }
+        .param-row label {
+            display: block;
+            font-size: 14px;
+            margin-bottom: 5px;
+            color: #ccc;
+        }
+        .param-row span.val {
+            float: right;
+            color: #3498db;
+            font-weight: bold;
+        }
+
+        /* 滑动条样式 */
+        input[type=range] {
+            width: 100%;
+            height: 6px;
+            background: #444;
+            border-radius: 5px;
+            outline: none;
+            -webkit-appearance: none;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #3498db;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        /* 下拉框样式 */
+        select {
+            width: 100%;
+            padding: 8px;
+            background: #333;
+            color: white;
+            border: 1px solid #555;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+
+        #log { color:#666; font-size:12px; margin-top: 20px;}
     </style>
 </head>
 <body>
-<h3>RK3568 Smart Cam</h3>
+<h3>RK3568 智能相机</h3>
 
-<!-- 认证 -->
+<!-- 认证部分 -->
 <div id="authSection">
-    <button class="btn-auth" onclick="requestPin()">Request PIN</button>
+    <div style="margin-bottom: 20px; color: #aaa;">请先验证身份以访问控制台</div>
+    <button class="btn-auth" style="background:#555; width: auto;" onclick="requestPin()">获取验证码</button>
     <br>
-    <input type="tel" id="pinInput" placeholder="Enter PIN" maxlength="6">
+    <input type="tel" id="pinInput" class="pin-input" placeholder="输入 6 位 PIN 码" maxlength="6">
     <br>
-    <button class="btn-auth" style="background:#27ae60" onclick="verifyPin()">Login</button>
+    <button class="btn-auth" style="background:#27ae60; width: 200px;" onclick="verifyPin()">登录控制台</button>
 </div>
 
-<!-- 控制台 -->
+<!-- 控制台部分 -->
 <div id="controlSection">
     <div class="video-container">
-        <img src="" id="camStream">
+        <!-- 这里的 src 会由 JS 动态设置 -->
+        <img src="" id="camStream" alt="视频流未连接">
     </div>
 
-    <div class="grid-controls">
-        <!-- 模式选择 -->
-        <button class="btn-normal" onclick="sendCmd('mode_normal')">Normal Mode</button>
-        <button class="btn-face"   onclick="sendCmd('mode_face')">Face Detect</button>
-        <button class="btn-ocr"    onclick="sendCmd('mode_ocr')">OCR View</button>
-        <button class="btn-save"   onclick="alert('Feature TODO')">Snapshot</button>
+    <!-- 模式选择按钮 -->
+    <div class="mode-controls">
+        <button id="btn_normal" class="btn-normal active" onclick="switchMode('mode_normal', this)">普通预览</button>
+        <button id="btn_face"   class="btn-face"   onclick="switchMode('mode_face', this)">YOLO检测</button>
+        <button id="btn_ocr"    class="btn-ocr"    onclick="switchMode('mode_ocr', this)">文字识别</button>
+    </div>
 
-        <!-- 分割线或间距 -->
-        <div style="grid-column: span 2; height: 10px;"></div>
+    <!-- OCR 参数设置面板 (仅OCR模式可见) -->
+    <div id="ocrParams">
+        <div style="border-bottom: 1px solid #444; margin-bottom: 10px; padding-bottom: 5px; font-size: 14px; color: #9b59b6;">
+            OCR 参数微调
+        </div>
 
-        <!-- 核心开关 -->
-        <button class="btn-start" onclick="sendCmd('start')">Power ON</button>
-        <button class="btn-stop"  onclick="sendCmd('stop')">Power OFF</button>
+        <!-- 参数 1: 检测框阈值 -->
+        <div class="param-row">
+            <label>检测框置信度 (Box Threshold): <span id="val_box" class="val">0.6</span></label>
+            <input type="range" id="input_box" min="0.3" max="0.9" step="0.05" value="0.6" oninput="updateVal('val_box', this.value)" onchange="sendOCRParams()">
+        </div>
+
+        <!-- 参数 2: 像素阈值 -->
+        <div class="param-row">
+            <label>像素二值化阈值 (Threshold): <span id="val_thresh" class="val">0.3</span></label>
+            <input type="range" id="input_thresh" min="0.1" max="0.8" step="0.05" value="0.3" oninput="updateVal('val_thresh', this.value)" onchange="sendOCRParams()">
+        </div>
+
+        <!-- 参数 3: 速度模式 -->
+        <div class="param-row">
+            <label>后处理模式 (Score Mode):</label>
+            <select id="input_mode" onchange="sendOCRParams()">
+                <option value="fast" selected>Fast (极速 - 推荐)</option>
+                <option value="slow">Slow (高精 - 较慢)</option>
+            </select>
+        </div>
     </div>
 </div>
 
-<p id="log" style="color:#666; font-size:12px;">Waiting...</p>
+<p id="log">等待连接...</p>
 
 <script>
     let currentToken = "";
-    function log(msg) { document.getElementById('log').innerText = msg; }
+
+    function log(msg) {
+        const now = new Date().toLocaleTimeString();
+        document.getElementById('log').innerText = `[${now}] ${msg}`;
+    }
+
+    // 更新滑动条数字显示
+    function updateVal(id, val) {
+        document.getElementById(id).innerText = val;
+    }
 
     function requestPin() {
-        fetch('/request_pin').then(r=>r.json()).then(d=>log(d.msg));
+        fetch('/request_pin')
+            .then(r => r.json())
+            .then(d => log(d.msg))
+            .catch(e => log("请求失败: " + e));
     }
 
     function verifyPin() {
         const pin = document.getElementById('pinInput').value;
-        fetch('/cmd?action=check_auth&token=' + pin).then(r=>r.json()).then(d=>{
-            if(d.status==='ok') {
-                currentToken = pin;
-                document.getElementById('authSection').style.display='none';
-                document.getElementById('controlSection').style.display='block';
-                document.getElementById('camStream').src="/stream?"+Date.now();
-            } else log("Wrong PIN");
-        });
+        if (!pin) { log("请输入验证码"); return; }
+
+        fetch('/cmd?action=check_auth&token=' + pin)
+            .then(r => r.json())
+            .then(d => {
+                if(d.status === 'ok') {
+                    currentToken = pin;
+                    document.getElementById('authSection').style.display = 'none';
+                    document.getElementById('controlSection').style.display = 'block';
+                    // 登录成功后开始拉流
+                    document.getElementById('camStream').src = "/stream?" + Date.now();
+                    log("登录成功，视频流已启动");
+                } else {
+                    log("验证码错误");
+                }
+            })
+            .catch(e => log("验证失败: " + e));
     }
 
-    function sendCmd(action) {
+    // 切换模式逻辑
+    function switchMode(action, btnElement) {
+        // 1. 发送命令给后端
         fetch('/cmd?action=' + action + '&token=' + currentToken)
-            .then(r=>r.json())
-            .then(d=> {
-                log(action + ": " + d.status);
-                if(action==='start') setTimeout(()=>document.getElementById('camStream').src="/stream?"+Date.now(), 500);
-            });
+            .then(r => r.json())
+            .then(d => log("切换模式: " + d.status));
+
+        // 2. UI 视觉反馈 (高亮当前按钮)
+        document.querySelectorAll('.mode-controls button').forEach(b => b.classList.remove('active'));
+        btnElement.classList.add('active');
+
+        // 3. 控制 OCR 参数面板的显示/隐藏
+        const paramPanel = document.getElementById('ocrParams');
+        if (action === 'mode_ocr') {
+            paramPanel.style.display = 'block';
+        } else {
+            paramPanel.style.display = 'none';
+        }
+    }
+
+    // 发送 OCR 参数给后端
+    // 注意：需要确保后端 C++ 代码支持 'set_ocr_params' 动作
+    function sendOCRParams() {
+        const boxThresh = document.getElementById('input_box').value;
+        const thresh = document.getElementById('input_thresh').value;
+        const mode = document.getElementById('input_mode').value;
+
+        const url = `/cmd?action=mode_ocr&token=${currentToken}&box_thresh=${boxThresh}&thresh=${thresh}&mode=${mode}`;
+
+        fetch(url)
+            .then(r => r.json())
+            .then(d => log("参数已更新: " + d.status))
+            .catch(e => log("参数更新失败"));
     }
 </script>
 </body>

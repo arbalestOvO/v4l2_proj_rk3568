@@ -21,7 +21,7 @@ public:
 signals:
     void commandReceived(QString cmd);
     void pinShowRequested(QString pinCode, QString clientIp);
-    void modeChangeRequested(int mode);
+    void modeChangeRequested(int mode, QString request);
 
 protected:
     void incomingConnection(qintptr socketDescriptor) override;

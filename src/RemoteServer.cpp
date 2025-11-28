@@ -114,13 +114,13 @@ void RemoteServer::ClientHandler::handleCommandRequest(const QString& request, c
     if (const int tokenIdx = request.indexOf("token="); tokenIdx != -1) {
         int endIdx = request.indexOf(" ", tokenIdx);
         if (endIdx == -1) endIdx = request.length();
-        token = request.mid(tokenIdx + 6, endIdx - (tokenIdx + 6)).trimmed();
+        token = request.mid(tokenIdx + 6, std::min(endIdx - (tokenIdx + 6), 6)).trimmed();
     }
-    qDebug() << "received command action: " << action << ", mode: " << mode;
+    qDebug() << "received command action: " << action << ", mode: " << mode << ",token: " << token;
     if (SecurityManager::instance().verifyPin(ip, token)) {
         if (action == "mode_switch" && mode != -1) {
             // 发送模式切换信号
-            emit m_server->modeChangeRequested(mode);
+            emit m_server->modeChangeRequested(mode, request);
             socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"ok\", \"mode\":" + QByteArray::number(mode) + "}");
         } else {
             // 发送普通指令信号 (start/stop)

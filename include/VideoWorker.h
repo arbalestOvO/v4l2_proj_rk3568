@@ -33,7 +33,7 @@ public:
 public slots:
     void startWork();
     void stopWork();
-    void setWorkMode(int mode);
+    void setWorkMode(int mode, QString request);
 
 private:
     void processLoop();

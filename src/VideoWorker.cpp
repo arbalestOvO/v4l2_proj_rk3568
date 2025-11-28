@@ -59,9 +59,34 @@ void VideoWorker::stopWork()
     qDebug() << "VideoWorker: Stopped capturing";
 }
 
-void VideoWorker::setWorkMode(const int mode)
+
+std::map<std::string, std::string> parseQueryString(const std::string& url) {
+    std::map<std::string, std::string> params;
+
+    // 1. 找到 '?' 的位置
+    size_t qPos = url.find('?');
+    if (qPos == std::string::npos) return params; // 没有参数
+
+    // 2. 截取 '?' 后面的内容
+    std::string query = url.substr(qPos + 1);
+
+    // 3. 按 '&' 分割
+    std::stringstream ss(query);
+    std::string segment;
+    while (std::getline(ss, segment, '&')) {
+        // 4. 按 '=' 分割键和值
+        size_t eqPos = segment.find('=');
+        if (eqPos != std::string::npos) {
+            std::string key = segment.substr(0, eqPos);
+            std::string value = segment.substr(eqPos + 1);
+            params[key] = value;
+        }
+    }
+    return params;
+}
+
+void VideoWorker::setWorkMode(const int mode, QString request)
 {
-    qDebug() << "lock before";
     QMutexLocker locker(&m_processorMutex);
 
     switch (mode) {
@@ -69,10 +94,26 @@ void VideoWorker::setWorkMode(const int mode)
             qDebug() << "Switching to Face Detection Mode (Loading NPU...)";
             m_processor = std::make_unique<FaceProcessor>();
             break;
-        case 2:
+        case 2: {
             qDebug() << "Switching to OCR Mode";
-            m_processor = std::make_unique<OCRProcessor>();
+            auto params = parseQueryString(request.toStdString());
+            std::string strBoxThresh = params["box_thresh"]; // "0.6"
+            std::string strThresh = params["thresh"];         // "0.3"
+            std::string mode = params["mode"];
+            float boxThresh = 0.6f; // 默认值
+            float thresh = 0.3f;    // 默认值
+            try {
+                if (!strBoxThresh.empty()) boxThresh = std::stof(strBoxThresh);
+                if (!strThresh.empty()) thresh = std::stof(strThresh);
+            } catch (...) {
+                qDebug() << "invalid args";
+            }
+            m_processor = std::make_unique<OCRProcessor>(boxThresh, thresh, mode);
+            qDebug() << "OCR param update: Box=" << boxThresh
+                              << ", Thresh=" << thresh
+                              << ", Mode=" << QString(mode.c_str());
             break;
+        }
         case 0:
         default:
             qDebug() << "Switching to Normal Mode (Default)";
